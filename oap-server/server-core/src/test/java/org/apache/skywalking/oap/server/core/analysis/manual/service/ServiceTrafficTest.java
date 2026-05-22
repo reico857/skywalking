@@ -47,4 +47,18 @@ public class ServiceTrafficTest {
         final Map<String, Object> stringObjectMap = toStorage.obtain();
         Assertions.assertNull(stringObjectMap.get(ServiceTraffic.GROUP));
     }
+
+    @Test
+    public void testStableIdentityForRepeatedServiceMeta() {
+        ServiceTraffic first = new ServiceTraffic();
+        first.setName("checkout-service");
+        first.setLayer(Layer.GENERAL);
+
+        ServiceTraffic second = new ServiceTraffic();
+        second.setName("checkout-service");
+        second.setLayer(Layer.GENERAL);
+
+        Assertions.assertEquals(first.id(), second.id());
+    }
 }
+

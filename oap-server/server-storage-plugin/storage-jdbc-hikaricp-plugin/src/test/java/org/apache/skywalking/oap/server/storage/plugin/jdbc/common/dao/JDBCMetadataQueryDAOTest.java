@@ -18,7 +18,14 @@
 
 package org.apache.skywalking.oap.server.storage.plugin.jdbc.common.dao;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicReference;
+import org.apache.skywalking.oap.server.core.analysis.TimeBucket;
 import org.apache.skywalking.oap.server.core.analysis.manual.endpoint.EndpointTraffic;
+import org.apache.skywalking.oap.server.core.analysis.manual.instance.InstanceTraffic;
+import org.apache.skywalking.oap.server.core.query.input.Duration;
 import org.apache.skywalking.oap.server.library.client.jdbc.hikaricp.JDBCClient;
 import org.apache.skywalking.oap.server.storage.plugin.jdbc.common.JDBCTableInstaller;
 import org.apache.skywalking.oap.server.storage.plugin.jdbc.common.TableHelper;
@@ -30,15 +37,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.concurrent.atomic.AtomicReference;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -104,6 +107,61 @@ class JDBCMetadataQueryDAOTest {
 
         assertThat(capturedSql.get()).contains(EndpointTraffic.SERVICE_ID + "=?");
         assertThat(capturedParams.get()).contains("my-service");
+    }
+
+    @Test
+    void listInstances_shouldApplyHeartbeatWindowWhenDurationProvided() throws Exception {
+        when(tableHelper.getTablesWithinTTL(InstanceTraffic.INDEX_NAME))
+            .thenReturn(Collections.singletonList("instance_traffic"));
+
+        final AtomicReference<String> capturedSql = new AtomicReference<>();
+        final AtomicReference<Object[]> capturedParams = new AtomicReference<>();
+        doAnswer(invocation -> {
+            capturedSql.set(invocation.getArgument(0));
+            final Object[] allArgs = invocation.getArguments();
+            capturedParams.set(Arrays.copyOfRange(allArgs, 2, allArgs.length));
+            return new ArrayList<>();
+        }).when(jdbcClient).executeQuery(anyString(), any(), any(Object[].class));
+
+        final Duration duration = mock(Duration.class);
+        when(duration.getStartTimestamp()).thenReturn(1710000000000L);
+        when(duration.getEndTimestamp()).thenReturn(1710000120000L);
+
+        dao.listInstances(duration, "service-id");
+
+        assertThat(capturedSql.get())
+            .contains(InstanceTraffic.LAST_PING_TIME_BUCKET + " >= ?")
+            .contains(InstanceTraffic.TIME_BUCKET + " <= ?")
+            .contains(InstanceTraffic.SERVICE_ID + "=?");
+        assertThat(capturedParams.get()).containsExactly(
+            InstanceTraffic.INDEX_NAME,
+            TimeBucket.getMinuteTimeBucket(1710000000000L),
+            TimeBucket.getMinuteTimeBucket(1710000120000L),
+            "service-id"
+        );
+    }
+
+    @Test
+    void listInstances_shouldSkipHeartbeatWindowWhenDurationMissing() throws Exception {
+        when(tableHelper.getTablesWithinTTL(InstanceTraffic.INDEX_NAME))
+            .thenReturn(Collections.singletonList("instance_traffic"));
+
+        final AtomicReference<String> capturedSql = new AtomicReference<>();
+        final AtomicReference<Object[]> capturedParams = new AtomicReference<>();
+        doAnswer(invocation -> {
+            capturedSql.set(invocation.getArgument(0));
+            final Object[] allArgs = invocation.getArguments();
+            capturedParams.set(Arrays.copyOfRange(allArgs, 2, allArgs.length));
+            return new ArrayList<>();
+        }).when(jdbcClient).executeQuery(anyString(), any(), any(Object[].class));
+
+        dao.listInstances(null, "service-id");
+
+        assertThat(capturedSql.get())
+            .doesNotContain(InstanceTraffic.LAST_PING_TIME_BUCKET + " >= ?")
+            .doesNotContain(InstanceTraffic.TIME_BUCKET + " <= ?")
+            .contains(InstanceTraffic.SERVICE_ID + "=?");
+        assertThat(capturedParams.get()).containsExactly(InstanceTraffic.INDEX_NAME, "service-id");
     }
 
     private long countOccurrences(final String text, final String target) {
