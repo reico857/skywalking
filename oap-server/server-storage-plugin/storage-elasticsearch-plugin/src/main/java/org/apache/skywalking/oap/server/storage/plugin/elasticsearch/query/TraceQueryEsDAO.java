@@ -180,50 +180,77 @@ public class TraceQueryEsDAO extends EsDAO implements ITraceQueryDAO {
 
     @Override
     public List<SegmentRecord> queryByTraceId(String traceId, @Nullable Duration duration) throws IOException {
-        final String index =
-            IndexController.LogicIndicesRegister.getPhysicalTableName(SegmentRecord.INDEX_NAME);
+        final String indexName = IndexController.LogicIndicesRegister.getPhysicalTableName(SegmentRecord.INDEX_NAME);
 
-        final SearchBuilder search =
-            Search.builder()
-                  .query(Query.term(SegmentRecord.TRACE_ID, traceId))
-                  .size(segmentQueryMaxSize);
+        final SearchBuilder search = Search.builder()
+            .query(Query.term(SegmentRecord.TRACE_ID, traceId))
+            .size(segmentQueryMaxSize);
 
         SearchParams searchParams = new SearchParams();
         RoutingUtils.addRoutingValueToSearchParam(searchParams, traceId);
 
-        final SearchResponse response = searchDebuggable(index, search.build(), searchParams);
+        SearchResponse response;
+        if (duration != null) {
+            response = searchDebuggable(
+                new TimeRangeIndexNameGenerator(
+                    indexName,
+                    duration.getStartTimeBucketInSec(),
+                    duration.getEndTimeBucketInSec()
+                ), search.build()
+            );
+        } else {
+            response = searchDebuggable(indexName + "-*", search.build(), searchParams);
+        }
 
         return buildRecords(response);
     }
 
     @Override
     public List<SegmentRecord> queryBySegmentIdList(List<String> segmentIdList, @Nullable Duration duration) throws IOException {
-        final String index =
-            IndexController.LogicIndicesRegister.getPhysicalTableName(SegmentRecord.INDEX_NAME);
+        final String indexName = IndexController.LogicIndicesRegister.getPhysicalTableName(SegmentRecord.INDEX_NAME);
 
-        final SearchBuilder search =
-            Search.builder()
-                .query(Query.terms(SegmentRecord.SEGMENT_ID, segmentIdList))
-                .size(segmentQueryMaxSize);
+        final SearchBuilder search = Search.builder()
+            .query(Query.terms(SegmentRecord.SEGMENT_ID, segmentIdList))
+            .size(segmentQueryMaxSize);
 
-        SearchParams searchParams = new SearchParams();
-        final SearchResponse response = getClient().search(index, search.build(), searchParams);
+        SearchResponse response;
+        if (duration != null) {
+            response = searchDebuggable(
+                new TimeRangeIndexNameGenerator(
+                    indexName,
+                    duration.getStartTimeBucketInSec(),
+                    duration.getEndTimeBucketInSec()
+                ), search.build()
+            );
+        } else {
+            SearchParams searchParams = new SearchParams();
+            response = searchDebuggable(indexName + "-*", search.build(), searchParams);
+        }
 
         return buildRecords(response);
     }
 
     @Override
     public List<SegmentRecord> queryByTraceIdWithInstanceId(List<String> traceIdList, List<String> instanceIdList, @Nullable Duration duration) throws IOException {
-        final String index =
-            IndexController.LogicIndicesRegister.getPhysicalTableName(SegmentRecord.INDEX_NAME);
+        final String indexName = IndexController.LogicIndicesRegister.getPhysicalTableName(SegmentRecord.INDEX_NAME);
 
-        final SearchBuilder search =
-            Search.builder()
-                .query(Query.bool().must(Query.terms(SegmentRecord.TRACE_ID, traceIdList)).must(Query.terms(SegmentRecord.SERVICE_INSTANCE_ID, instanceIdList)))
-                .size(segmentQueryMaxSize);
+        final SearchBuilder search = Search.builder()
+            .query(Query.bool().must(Query.terms(SegmentRecord.TRACE_ID, traceIdList)).must(Query.terms(SegmentRecord.SERVICE_INSTANCE_ID, instanceIdList)))
+            .size(segmentQueryMaxSize);
 
-        SearchParams searchParams = new SearchParams();
-        final SearchResponse response = getClient().search(index, search.build(), searchParams);
+        SearchResponse response;
+        if (duration != null) {
+            response = searchDebuggable(
+                new TimeRangeIndexNameGenerator(
+                    indexName,
+                    duration.getStartTimeBucketInSec(),
+                    duration.getEndTimeBucketInSec()
+                ), search.build()
+            );
+        } else {
+            SearchParams searchParams = new SearchParams();
+            response = searchDebuggable(indexName + "-*", search.build(), searchParams);
+        }
 
         return buildRecords(response);
     }
