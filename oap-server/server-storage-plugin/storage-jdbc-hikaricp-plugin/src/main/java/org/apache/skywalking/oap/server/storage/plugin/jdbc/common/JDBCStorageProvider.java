@@ -157,6 +157,7 @@ public abstract class JDBCStorageProvider extends ModuleProvider {
         this.registerServiceImplementation(
             IBatchDAO.class,
             new JDBCBatchDAO(
+                getManager(),
                 jdbcClient,
                 config.getMaxSizeOfBatchSql(),
                 config.getAsyncBatchPersistentPoolSize()));

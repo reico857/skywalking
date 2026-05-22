@@ -28,6 +28,9 @@ import org.apache.skywalking.oap.server.core.storage.IBatchDAO;
 import org.apache.skywalking.oap.server.library.batchqueue.BatchQueue;
 import org.apache.skywalking.oap.server.library.batchqueue.BatchQueueConfig;
 import org.apache.skywalking.oap.server.library.batchqueue.BatchQueueManager;
+import org.apache.skywalking.oap.server.library.batchqueue.BatchQueueStats;
+import org.apache.skywalking.oap.server.library.batchqueue.BufferStrategy;
+import org.apache.skywalking.oap.server.library.batchqueue.DrainBalancer;
 import org.apache.skywalking.oap.server.library.batchqueue.PartitionPolicy;
 import org.apache.skywalking.oap.server.library.batchqueue.ThreadPolicy;
 import org.apache.skywalking.oap.server.library.client.jdbc.hikaricp.JDBCClient;
@@ -36,29 +39,77 @@ import org.apache.skywalking.oap.server.library.client.request.PrepareRequest;
 import org.apache.skywalking.oap.server.library.util.CollectionUtils;
 import org.apache.skywalking.oap.server.storage.plugin.jdbc.BatchSQLExecutor;
 import org.apache.skywalking.oap.server.storage.plugin.jdbc.SQLExecutor;
+import org.apache.skywalking.oap.server.telemetry.TelemetryModule;
+import org.apache.skywalking.oap.server.telemetry.api.CounterMetrics;
+import org.apache.skywalking.oap.server.telemetry.api.GaugeMetrics;
+import org.apache.skywalking.oap.server.telemetry.api.MetricsCreator;
+import org.apache.skywalking.oap.server.telemetry.api.MetricsTag;
+import org.apache.skywalking.oap.server.library.module.ModuleDefineHolder;
 
 @Slf4j
 public class JDBCBatchDAO implements IBatchDAO {
     private final JDBCClient jdbcClient;
     private final BatchQueue<PrepareRequest> queue;
     private final int maxBatchSqlSize;
+    private final CounterMetrics abandonCounter;
+    private final GaugeMetrics queueUsageGauge;
+    private static final int TOP_N = 10;
+    private static final GaugeMetrics[] TOP_PARTITION_GAUGES = new GaugeMetrics[TOP_N];
 
-    public JDBCBatchDAO(JDBCClient jdbcClient, int maxBatchSqlSize, int asyncBatchPersistentPoolSize) {
+    public JDBCBatchDAO(ModuleDefineHolder moduleDefineHolder, JDBCClient jdbcClient, int maxBatchSqlSize, int asyncBatchPersistentPoolSize) {
         this.jdbcClient = jdbcClient;
         if (log.isDebugEnabled()) {
-            log.debug("JDBC_ASYNC_BATCH_PERSISTENT poolSize: {}, maxBatchSqlSize:{}", asyncBatchPersistentPoolSize, maxBatchSqlSize);
+            log.debug("JDBC_ASYNC_BATCH_PERSISTENT poolSize: {}, maxBatchSqlSize: {}", asyncBatchPersistentPoolSize, maxBatchSqlSize);
         }
         this.maxBatchSqlSize = maxBatchSqlSize;
+        
+        // Initialize metrics
+        MetricsCreator metricsCreator = moduleDefineHolder.find(TelemetryModule.NAME)
+                                                         .provider()
+                                                         .getService(MetricsCreator.class);
+        abandonCounter = metricsCreator.createCounter(
+            "jdbc_batch_queue_abandon", "The abandon number of records in JDBC batch queue",
+            new MetricsTag.Keys(), new MetricsTag.Values()
+        );
+        queueUsageGauge = metricsCreator.createGauge(
+            "jdbc_batch_queue_usage_percentage", "The usage percentage of JDBC batch queue",
+            new MetricsTag.Keys("slot"), new MetricsTag.Values("total")
+        );
+        for (int i = 0; i < TOP_N; i++) {
+            TOP_PARTITION_GAUGES[i] = metricsCreator.createGauge(
+                "jdbc_batch_queue_usage_percentage", "The usage percentage of JDBC batch queue partition",
+                new MetricsTag.Keys("slot"), new MetricsTag.Values("top" + (i + 1))
+            );
+        }
+        
         this.queue = BatchQueueManager.create(
             "JDBC_ASYNC_BATCH_PERSISTENT",
             BatchQueueConfig.<PrepareRequest>builder()
                 .threads(ThreadPolicy.fixed(asyncBatchPersistentPoolSize))
                 .partitions(PartitionPolicy.fixed(asyncBatchPersistentPoolSize))
-                .bufferSize(10_000)
-                .consumer(batch -> flush(batch))
+                .bufferSize(100_000)
+                .strategy(BufferStrategy.BLOCKING)
+                .consumer(batch -> {
+                    updateQueueUsageGauges();
+                    flush(batch);
+                })
+                .balancer(DrainBalancer.throughputWeighted(), 10_000)
                 .maxIdleMs(20)
                 .build()
         );
+    }
+
+    private void updateQueueUsageGauges() {
+        BatchQueueStats stats = queue.stats();
+        queueUsageGauge.setValue(stats.totalUsedPercentage());
+        List<BatchQueueStats.PartitionUsage> topPartitions = stats.topN(TOP_N);
+        for (int i = 0; i < TOP_N; i++) {
+            if (i < topPartitions.size()) {
+                TOP_PARTITION_GAUGES[i].setValue(topPartitions.get(i).getUsedPercentage());
+            } else {
+                TOP_PARTITION_GAUGES[i].setValue(0);
+            }
+        }
     }
 
     @Override
@@ -98,6 +149,9 @@ public class JDBCBatchDAO implements IBatchDAO {
 
     @Override
     public void insert(InsertRequest insertRequest) {
-        this.queue.produce(insertRequest);
+        if (!this.queue.produce(insertRequest)) {
+            abandonCounter.inc();
+            log.warn("Failed to produce record into JDBC batch queue, record abandoned");
+        }
     }
 }
