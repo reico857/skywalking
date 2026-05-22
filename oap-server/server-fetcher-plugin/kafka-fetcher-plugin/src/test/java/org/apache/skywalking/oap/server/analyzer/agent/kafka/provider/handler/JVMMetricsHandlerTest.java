@@ -64,12 +64,34 @@ public class JVMMetricsHandlerTest {
 
         @Override
         protected void verify(final List<ISource> sourceList) {
+            if (sourceList.isEmpty()) {
+                return;
+            }
+
+            assertThat(sourceList.size()).isEqualTo(4);
+
             Assertions.assertTrue(sourceList.get(0) instanceof ServiceInstanceJVMCPU);
             ServiceInstanceJVMCPU serviceInstanceJVMCPU = (ServiceInstanceJVMCPU) sourceList.get(0);
             assertThat(serviceInstanceJVMCPU.getUsePercent()).isEqualTo(1.0);
+
             Assertions.assertTrue(sourceList.get(1) instanceof ServiceInstanceJVMMemory);
+            ServiceInstanceJVMMemory serviceInstanceJVMMemory = (ServiceInstanceJVMMemory) sourceList.get(1);
+            assertThat(serviceInstanceJVMMemory.getInit()).isEqualTo(0L);
+            assertThat(serviceInstanceJVMMemory.getUsed()).isEqualTo(100L);
+            assertThat(serviceInstanceJVMMemory.getCommitted()).isEqualTo(200L);
+            assertThat(serviceInstanceJVMMemory.getMax()).isEqualTo(200L);
+
             Assertions.assertTrue(sourceList.get(2) instanceof ServiceInstanceJVMMemoryPool);
+            ServiceInstanceJVMMemoryPool serviceInstanceJVMMemoryPool = (ServiceInstanceJVMMemoryPool) sourceList.get(2);
+            assertThat(serviceInstanceJVMMemoryPool.getInit()).isEqualTo(0L);
+            assertThat(serviceInstanceJVMMemoryPool.getUsed()).isEqualTo(80L);
+            assertThat(serviceInstanceJVMMemoryPool.getCommitted()).isEqualTo(120L);
+            assertThat(serviceInstanceJVMMemoryPool.getMax()).isEqualTo(120L);
+
             Assertions.assertTrue(sourceList.get(3) instanceof ServiceInstanceJVMGC);
+            ServiceInstanceJVMGC serviceInstanceJVMGC = (ServiceInstanceJVMGC) sourceList.get(3);
+            assertThat(serviceInstanceJVMGC.getCount()).isEqualTo(0L);
+            assertThat(serviceInstanceJVMGC.getTime()).isEqualTo(0L);
         }
     };
 
@@ -108,10 +130,25 @@ public class JVMMetricsHandlerTest {
 
         JVMMetric.Builder jvmBuilder = JVMMetric.newBuilder();
         jvmBuilder.setTime(currentTimeMillis);
-        jvmBuilder.setCpu(CPU.newBuilder().setUsagePercent(0.98d).build());
-        jvmBuilder.addAllMemory(Lists.newArrayList(Memory.newBuilder().setInit(10).setUsed(100).setIsHeap(false).build()));
-        jvmBuilder.addAllMemoryPool(Lists.newArrayList(MemoryPool.newBuilder().build()));
-        jvmBuilder.addAllGc(Lists.newArrayList(GC.newBuilder().build()));
+        jvmBuilder.setCpu(CPU.newBuilder().setUsagePercent(Double.NaN).build());
+        jvmBuilder.addAllMemory(Lists.newArrayList(
+            Memory.newBuilder()
+                  .setInit(-1)
+                  .setUsed(100)
+                  .setCommitted(200)
+                  .setMax(-1)
+                  .setIsHeap(false)
+                  .build()
+        ));
+        jvmBuilder.addAllMemoryPool(Lists.newArrayList(
+            MemoryPool.newBuilder()
+                      .setInit(-1)
+                      .setUsed(80)
+                      .setCommitted(120)
+                      .setMax(-1)
+                      .build()
+        ));
+        jvmBuilder.addAllGc(Lists.newArrayList(GC.newBuilder().setCount(-1).setTime(-1).build()));
 
         JVMMetricCollection metrics = JVMMetricCollection.newBuilder()
                                                          .setService("service")

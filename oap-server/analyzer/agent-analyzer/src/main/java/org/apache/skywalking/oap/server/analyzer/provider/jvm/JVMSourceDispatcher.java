@@ -80,9 +80,7 @@ public class JVMSourceDispatcher {
         serviceInstanceJVMCPU.setName(serviceInstance);
         serviceInstanceJVMCPU.setServiceId(serviceId);
         serviceInstanceJVMCPU.setServiceName(service);
-        // If the cpu usage percent is less than 1, will set to 1
-        double adjustedCpuUsagePercent = Math.max(cpu.getUsagePercent(), 1.0);
-        serviceInstanceJVMCPU.setUsePercent(adjustedCpuUsagePercent);
+        serviceInstanceJVMCPU.setUsePercent(sanitizeCpuUsagePercent(cpu.getUsagePercent()));
         serviceInstanceJVMCPU.setTimeBucket(timeBucket);
         sourceReceiver.receive(serviceInstanceJVMCPU);
     }
@@ -112,8 +110,8 @@ public class JVMSourceDispatcher {
                     break;
             }
 
-            serviceInstanceJVMGC.setTime(gc.getTime());
-            serviceInstanceJVMGC.setCount(gc.getCount());
+            serviceInstanceJVMGC.setTime(sanitizeNonNegative(gc.getTime()));
+            serviceInstanceJVMGC.setCount(sanitizeNonNegative(gc.getCount()));
             serviceInstanceJVMGC.setTimeBucket(timeBucket);
             sourceReceiver.receive(serviceInstanceJVMGC);
         });
@@ -132,10 +130,13 @@ public class JVMSourceDispatcher {
             serviceInstanceJVMMemory.setServiceId(serviceId);
             serviceInstanceJVMMemory.setServiceName(service);
             serviceInstanceJVMMemory.setHeapStatus(memory.getIsHeap());
-            serviceInstanceJVMMemory.setInit(memory.getInit());
-            serviceInstanceJVMMemory.setMax(memory.getMax());
-            serviceInstanceJVMMemory.setUsed(memory.getUsed());
-            serviceInstanceJVMMemory.setCommitted(memory.getCommitted());
+            long init = sanitizeNonNegative(memory.getInit());
+            long used = sanitizeNonNegative(memory.getUsed());
+            long committed = sanitizeNonNegative(memory.getCommitted());
+            serviceInstanceJVMMemory.setInit(init);
+            serviceInstanceJVMMemory.setMax(sanitizeMax(memory.getMax(), committed, used, init));
+            serviceInstanceJVMMemory.setUsed(used);
+            serviceInstanceJVMMemory.setCommitted(committed);
             serviceInstanceJVMMemory.setTimeBucket(timeBucket);
             sourceReceiver.receive(serviceInstanceJVMMemory);
         });
@@ -191,10 +192,13 @@ public class JVMSourceDispatcher {
                     break;
             }
 
-            serviceInstanceJVMMemoryPool.setInit(memoryPool.getInit());
-            serviceInstanceJVMMemoryPool.setMax(memoryPool.getMax());
-            serviceInstanceJVMMemoryPool.setUsed(memoryPool.getUsed());
-            serviceInstanceJVMMemoryPool.setCommitted(memoryPool.getCommitted());
+            long init = sanitizeNonNegative(memoryPool.getInit());
+            long used = sanitizeNonNegative(memoryPool.getUsed());
+            long committed = sanitizeNonNegative(memoryPool.getCommitted());
+            serviceInstanceJVMMemoryPool.setInit(init);
+            serviceInstanceJVMMemoryPool.setMax(sanitizeMax(memoryPool.getMax(), committed, used, init));
+            serviceInstanceJVMMemoryPool.setUsed(used);
+            serviceInstanceJVMMemoryPool.setCommitted(committed);
             serviceInstanceJVMMemoryPool.setTimeBucket(timeBucket);
             sourceReceiver.receive(serviceInstanceJVMMemoryPool);
         });
@@ -238,5 +242,32 @@ public class JVMSourceDispatcher {
         serviceInstanceJVMClass.setTotalLoadedClassCount(clazz.getTotalLoadedClassCount());
         serviceInstanceJVMClass.setTimeBucket(timeBucket);
         sourceReceiver.receive(serviceInstanceJVMClass);
+    }
+
+    private double sanitizeCpuUsagePercent(double usagePercent) {
+        if (Double.isNaN(usagePercent) || Double.isInfinite(usagePercent)) {
+            return 1.0;
+        }
+        return Math.max(usagePercent, 1.0);
+    }
+
+    private long sanitizeNonNegative(long value) {
+        return Math.max(value, 0L);
+    }
+
+    private long sanitizeMax(long max, long committed, long used, long init) {
+        if (max >= 0) {
+            return max;
+        }
+        if (committed > 0) {
+            return committed;
+        }
+        if (used > 0) {
+            return used;
+        }
+        if (init > 0) {
+            return init;
+        }
+        return 0L;
     }
 }
