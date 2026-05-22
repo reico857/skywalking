@@ -18,8 +18,8 @@
 
 package org.apache.skywalking.oap.query.graphql.resolver;
 
-import graphql.kickstart.tools.GraphQLQueryResolver;
 import com.google.common.base.Strings;
+import graphql.kickstart.tools.GraphQLQueryResolver;
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -77,7 +77,7 @@ public class TraceQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query basic traces");
             try {
-                TraceBrief traceBrief = invokeQueryBasicTraces(condition);
+                TraceBrief traceBrief = emptyIfNull(invokeQueryBasicTraces(condition));
                 if (debug) {
                     traceBrief.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -110,7 +110,7 @@ public class TraceQuery implements GraphQLQueryResolver {
                 traceQueryCondition.setPaging(condition.getPaging());
                 traceQueryCondition.setTags(condition.getTags());
 
-                TraceBrief traceBrief = invokeQueryBasicTraces(traceQueryCondition);
+                TraceBrief traceBrief = emptyIfNull(invokeQueryBasicTraces(traceQueryCondition));
                 if (debug) {
                     traceBrief.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -152,7 +152,7 @@ public class TraceQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query trace");
             try {
-                Trace trace = getQueryService().queryTrace(traceId, duration);
+                Trace trace = emptyIfNull(getQueryService().queryTrace(traceId, duration));
                 if (debug) {
                     trace.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -173,7 +173,7 @@ public class TraceQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query trace from cold stage");
             try {
-                Trace trace = getQueryService().queryTrace(traceId, duration);
+                Trace trace = emptyIfNull(getQueryService().queryTrace(traceId, duration));
                 if (debug) {
                     trace.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -192,5 +192,13 @@ public class TraceQuery implements GraphQLQueryResolver {
 
     public CompletableFuture<Set<String>> queryTraceTagAutocompleteValues(final String tagKey, final Duration queryDuration) {
         return queryAsync(() -> getTagQueryService().queryTagAutocompleteValues(TagType.TRACE, tagKey, queryDuration));
+    }
+
+    private TraceBrief emptyIfNull(final TraceBrief traceBrief) {
+        return traceBrief == null ? new TraceBrief() : traceBrief;
+    }
+
+    private Trace emptyIfNull(final Trace trace) {
+        return trace == null ? new Trace() : trace;
     }
 }

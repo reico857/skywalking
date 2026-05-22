@@ -64,7 +64,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query global topology");
             try {
-                Topology topology = getQueryService().getGlobalTopology(duration, layer);
+                Topology topology = emptyIfNull(getQueryService().getGlobalTopology(duration, layer));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -87,7 +87,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
         try {
             List<String> selectedServiceList = new ArrayList<>(1);
             selectedServiceList.add(serviceId);
-            Topology topology = this.getServicesTopology(selectedServiceList, duration, debug).join();
+            Topology topology = emptyIfNull(this.getServicesTopology(selectedServiceList, duration, debug).join());
             if (debug) {
                 topology.setDebuggingTrace(traceContext.getExecTrace());
             }
@@ -109,7 +109,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
         try {
             List<String> selectedServiceList = new ArrayList<>(1);
             selectedServiceList.add(service.getServiceId());
-            Topology topology = this.getServicesTopology(selectedServiceList, duration, debug).join();
+            Topology topology = emptyIfNull(this.getServicesTopology(selectedServiceList, duration, debug).join());
             if (debug) {
                 topology.setDebuggingTrace(traceContext.getExecTrace());
             }
@@ -130,7 +130,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query service topology");
             try {
-                Topology topology = getQueryService().getServiceTopology(duration, serviceIds);
+                Topology topology = emptyIfNull(getQueryService().getServiceTopology(duration, serviceIds));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -156,7 +156,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
                 for (ServiceCondition service : services) {
                     serviceIds.add(service.getServiceId());
                 }
-                Topology topology = getQueryService().getServiceTopology(duration, serviceIds);
+                Topology topology = emptyIfNull(getQueryService().getServiceTopology(duration, serviceIds));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -181,10 +181,10 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query service instance topology");
             try {
-                ServiceInstanceTopology topology = getQueryService().getServiceInstanceTopology(
+                ServiceInstanceTopology topology = emptyIfNull(getQueryService().getServiceInstanceTopology(
                     clientServiceId, serverServiceId,
                     duration
-                );
+                ));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -209,10 +209,10 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query service instance topology");
             try {
-                ServiceInstanceTopology topology = getQueryService().getServiceInstanceTopology(
+                ServiceInstanceTopology topology = emptyIfNull(getQueryService().getServiceInstanceTopology(
                     clientService.getServiceId(), serverService.getServiceId(),
                     duration
-                );
+                ));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -230,7 +230,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
      */
     @Deprecated
     public CompletableFuture<Topology> getEndpointTopology(final String endpointId, final Duration duration) {
-        return queryAsync(() -> getQueryService().getEndpointTopology(duration, endpointId));
+        return queryAsync(() -> emptyIfNull(getQueryService().getEndpointTopology(duration, endpointId)));
     }
 
     public CompletableFuture<EndpointTopology> getEndpointDependencies(final String endpointId,
@@ -242,7 +242,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query endpoint dependencies");
             try {
-                EndpointTopology topology = getQueryService().getEndpointDependencies(duration, endpointId);
+                EndpointTopology topology = emptyIfNull(getQueryService().getEndpointDependencies(duration, endpointId));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -265,7 +265,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query endpoint dependencies");
             try {
-                EndpointTopology topology = getQueryService().getEndpointDependencies(duration, endpoint.getEndpointId());
+                EndpointTopology topology = emptyIfNull(getQueryService().getEndpointDependencies(duration, endpoint.getEndpointId()));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -285,7 +285,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query process topology");
             try {
-                ProcessTopology topology = getQueryService().getProcessTopology(instanceId, duration);
+                ProcessTopology topology = emptyIfNull(getQueryService().getProcessTopology(instanceId, duration));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -307,7 +307,7 @@ public class TopologyQuery implements GraphQLQueryResolver {
             DebuggingTraceContext.TRACE_CONTEXT.set(traceContext);
             DebuggingSpan span = traceContext.createSpan("Query process topology");
             try {
-                ProcessTopology topology = getQueryService().getProcessTopology(instance.getInstanceId(), duration);
+                ProcessTopology topology = emptyIfNull(getQueryService().getProcessTopology(instance.getInstanceId(), duration));
                 if (debug) {
                     topology.setDebuggingTrace(traceContext.getExecTrace());
                 }
@@ -318,5 +318,21 @@ public class TopologyQuery implements GraphQLQueryResolver {
                 TRACE_CONTEXT.remove();
             }
         });
+    }
+
+    private Topology emptyIfNull(final Topology topology) {
+        return topology == null ? new Topology() : topology;
+    }
+
+    private ServiceInstanceTopology emptyIfNull(final ServiceInstanceTopology topology) {
+        return topology == null ? new ServiceInstanceTopology() : topology;
+    }
+
+    private EndpointTopology emptyIfNull(final EndpointTopology topology) {
+        return topology == null ? new EndpointTopology() : topology;
+    }
+
+    private ProcessTopology emptyIfNull(final ProcessTopology topology) {
+        return topology == null ? new ProcessTopology() : topology;
     }
 }
