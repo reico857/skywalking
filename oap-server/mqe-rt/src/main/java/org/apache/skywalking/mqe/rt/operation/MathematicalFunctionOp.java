@@ -54,12 +54,20 @@ public class MathematicalFunctionOp {
         throw new IllegalExpressionException("Unsupported function.");
     }
 
+    private static boolean isInvalidDouble(double value) {
+        return Double.isNaN(value) || Double.isInfinite(value);
+    }
+
     private static ExpressionResult transResult(ExpressionResult expResult, Function<Double, Double> calculator) {
         expResult.getResults().forEach(resultValues -> {
             resultValues.getValues().forEach(mqeValue -> {
                 if (!mqeValue.isEmptyValue()) {
                     double newValue = calculator.apply(mqeValue.getDoubleValue());
-                    mqeValue.setDoubleValue(newValue);
+                    if (isInvalidDouble(newValue)) {
+                        mqeValue.setEmptyValue(true);
+                    } else {
+                        mqeValue.setDoubleValue(newValue);
+                    }
                 }
             });
         });

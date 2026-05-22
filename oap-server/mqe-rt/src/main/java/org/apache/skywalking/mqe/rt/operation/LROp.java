@@ -35,6 +35,10 @@ public interface LROp {
 
     double apply(double left, double right, int opType) throws IllegalExpressionException;
 
+    static boolean isInvalidDouble(double value) {
+        return Double.isNaN(value) || Double.isInfinite(value);
+    }
+
     static ExpressionResult doLROp(ExpressionResult left,
                                           ExpressionResult right,
                                           int opType, LROp calculate) throws IllegalExpressionException {
@@ -116,7 +120,11 @@ public interface LROp {
             mqeValue.setEmptyValue(true);
         } else {
             double value = calculate.apply(left.getDoubleValue(), right.getDoubleValue(), opType);
-            mqeValue.setDoubleValue(value);
+            if (isInvalidDouble(value)) {
+                mqeValue.setEmptyValue(true);
+            } else {
+                mqeValue.setDoubleValue(value);
+            }
         }
         return result;
     }
@@ -147,7 +155,11 @@ public interface LROp {
                     continue;
                 }
                 double value = calculate.apply(valueL.getDoubleValue(), valueR.getDoubleValue(), opType);
-                valueL.setDoubleValue(value);
+                if (isInvalidDouble(value)) {
+                    valueL.setEmptyValue(true);
+                } else {
+                    valueL.setDoubleValue(value);
+                }
             }
         }
 
@@ -171,7 +183,11 @@ public interface LROp {
                                                                .getValues()
                                                                .get(0)
                                                                .getDoubleValue(), opType);
-                    mqeValue.setDoubleValue(newValue);
+                    if (isInvalidDouble(newValue)) {
+                        mqeValue.setEmptyValue(true);
+                    } else {
+                        mqeValue.setDoubleValue(newValue);
+                    }
                 }
             }
         }
@@ -197,7 +213,11 @@ public interface LROp {
                                     .getDoubleValue(),
                         mqeValue.getDoubleValue(), opType
                     );
-                    mqeValue.setDoubleValue(newValue);
+                    if (isInvalidDouble(newValue)) {
+                        mqeValue.setEmptyValue(true);
+                    } else {
+                        mqeValue.setDoubleValue(newValue);
+                    }
                 }
             }
         }
@@ -225,7 +245,11 @@ public interface LROp {
             }
             //time should be mapped
             double newValue = calculate.apply(valueL.getDoubleValue(), valueR.getDoubleValue(), opType);
-            mqeValuesL.getValues().get(i).setDoubleValue(newValue);
+            if (isInvalidDouble(newValue)) {
+                valueL.setEmptyValue(true);
+            } else {
+                mqeValuesL.getValues().get(i).setDoubleValue(newValue);
+            }
         }
 
         return seriesLeft;
@@ -251,7 +275,11 @@ public interface LROp {
                     continue;
                 }
                 double newValue = calculate.apply(valueL.getDoubleValue(), valueR.getDoubleValue(), opType);
-                mqeValuesL.getValues().get(i).setDoubleValue(newValue);
+                if (isInvalidDouble(newValue)) {
+                    valueL.setEmptyValue(true);
+                } else {
+                    mqeValuesL.getValues().get(i).setDoubleValue(newValue);
+                }
             }
         }
 
@@ -278,7 +306,11 @@ public interface LROp {
                     continue;
                 }
                 double newValue = calculate.apply(valueL.getDoubleValue(), valueR.getDoubleValue(), opType);
-                mqeValuesR.getValues().get(i).setDoubleValue(newValue);
+                if (isInvalidDouble(newValue)) {
+                    mqeValuesR.getValues().get(i).setEmptyValue(true);
+                } else {
+                    mqeValuesR.getValues().get(i).setDoubleValue(newValue);
+                }
             }
         }
 
@@ -309,7 +341,11 @@ public interface LROp {
                         continue;
                     }
                     double newValue = calculate.apply(valueL.getDoubleValue(), valueR.getDoubleValue(), opType);
-                    mqeValuesL.getValues().get(i).setDoubleValue(newValue);
+                    if (isInvalidDouble(newValue)) {
+                        valueL.setEmptyValue(true);
+                    } else {
+                        mqeValuesL.getValues().get(i).setDoubleValue(newValue);
+                    }
                 }
             }
         }

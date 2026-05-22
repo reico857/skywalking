@@ -47,12 +47,22 @@ public class BinaryOp {
                 calculatedResult = leftValue * rightValue;
                 break;
             case MQEParser.DIV:
+                if (rightValue == 0.0) {
+                    return Double.NaN;
+                }
                 calculatedResult = leftValue / rightValue;
                 break;
             case MQEParser.MOD:
+                if (rightValue == 0.0) {
+                    return Double.NaN;
+                }
                 calculatedResult = leftValue % rightValue;
                 break;
         }
         return calculatedResult;
+    }
+
+    public static boolean isInvalidDouble(double value) {
+        return Double.isNaN(value) || Double.isInfinite(value);
     }
 }
