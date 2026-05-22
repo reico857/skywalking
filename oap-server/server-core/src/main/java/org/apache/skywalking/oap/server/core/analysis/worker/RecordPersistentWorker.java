@@ -28,6 +28,10 @@ import org.apache.skywalking.oap.server.core.storage.model.Model;
 import org.apache.skywalking.oap.server.core.worker.AbstractWorker;
 import org.apache.skywalking.oap.server.library.client.request.InsertRequest;
 import org.apache.skywalking.oap.server.library.module.ModuleDefineHolder;
+import org.apache.skywalking.oap.server.telemetry.TelemetryModule;
+import org.apache.skywalking.oap.server.telemetry.api.CounterMetrics;
+import org.apache.skywalking.oap.server.telemetry.api.MetricsCreator;
+import org.apache.skywalking.oap.server.telemetry.api.MetricsTag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +43,8 @@ public class RecordPersistentWorker extends AbstractWorker<Record> {
     private final IRecordDAO recordDAO;
     private final IBatchDAO batchDAO;
     private final Optional<AbstractWorker<Record>> nextExportWorker;
+    private final CounterMetrics prepareErrorCounter;
+    private final CounterMetrics enqueueErrorCounter;
 
     RecordPersistentWorker(ModuleDefineHolder moduleDefineHolder, Model model, IRecordDAO recordDAO, AbstractWorker<Record> nextExportWorker) {
         super(moduleDefineHolder);
@@ -46,14 +52,40 @@ public class RecordPersistentWorker extends AbstractWorker<Record> {
         this.recordDAO = recordDAO;
         this.batchDAO = moduleDefineHolder.find(StorageModule.NAME).provider().getService(IBatchDAO.class);
         this.nextExportWorker = Optional.ofNullable(nextExportWorker);
+
+        final MetricsCreator metricsCreator = moduleDefineHolder.find(TelemetryModule.NAME)
+                                                                .provider()
+                                                                .getService(MetricsCreator.class);
+        this.prepareErrorCounter = metricsCreator.createCounter(
+            "record_persistent_error_count",
+            "The number of record persistence errors before enqueue.",
+            new MetricsTag.Keys("model", "stage"),
+            new MetricsTag.Values(model.getName(), "prepare")
+        );
+        this.enqueueErrorCounter = metricsCreator.createCounter(
+            "record_persistent_error_count",
+            "The number of record persistence errors while enqueueing async batch requests.",
+            new MetricsTag.Keys("model", "stage"),
+            new MetricsTag.Values(model.getName(), "enqueue")
+        );
     }
 
     @Override
     public void in(Record record) {
+        final InsertRequest insertRequest;
         try {
-            InsertRequest insertRequest = recordDAO.prepareBatchInsert(model, record);
-            batchDAO.insert(insertRequest);
+            insertRequest = recordDAO.prepareBatchInsert(model, record);
         } catch (IOException e) {
+            prepareErrorCounter.inc();
+            LOGGER.error(e.getMessage(), e);
+            this.nextExportWorker.ifPresent(exportWorker -> exportWorker.in(record));
+            return;
+        }
+
+        try {
+            batchDAO.insert(insertRequest);
+        } catch (RuntimeException e) {
+            enqueueErrorCounter.inc();
             LOGGER.error(e.getMessage(), e);
         }
         this.nextExportWorker.ifPresent(exportWorker -> exportWorker.in(record));
